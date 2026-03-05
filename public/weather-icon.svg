@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="sunGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#fbbf24"/>
+      <stop offset="100%" style="stop-color:#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cloudGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#ffffff"/>
+      <stop offset="100%" style="stop-color:#e5e7eb"/>
+    </linearGradient>
+  </defs>
+  <!-- Sun -->
+  <circle cx="24" cy="24" r="12" fill="url(#sunGradient)"/>
+  <!-- Sun rays -->
+  <g fill="#fbbf24" opacity="0.8">
+    <rect x="22" y="4" width="4" height="8" rx="2"/>
+    <rect x="22" y="36" width="4" height="8" rx="2"/>
+    <rect x="4" y="22" width="8" height="4" rx="2"/>
+    <rect x="36" y="22" width="8" height="4" rx="2"/>
+  </g>
+  <!-- Cloud -->
+  <g transform="translate(16, 24)">
+    <ellipse cx="20" cy="20" rx="16" ry="12" fill="url(#cloudGradient)" stroke="#d1d5db" stroke-width="1"/>
+    <ellipse cx="10" cy="22" rx="10" ry="8" fill="url(#cloudGradient)"/>
+    <ellipse cx="30" cy="22" rx="12" ry="10" fill="url(#cloudGradient)"/>
+  </g>
+</svg>
