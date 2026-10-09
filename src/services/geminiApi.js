@@ -2,14 +2,9 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { CHAT_CONFIG } from '@/utils/constants'
 
-// Initialize Gemini API
 let genAI = null
 let chatModel = null
 
-/**
- * Initialize the Gemini API with API key
- * @returns {boolean} Whether initialization was successful
- */
 export function initializeGemini() {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY
 
@@ -28,19 +23,15 @@ export function initializeGemini() {
   }
 }
 
-/**
- * Check if Gemini is available
- * @returns {boolean} Whether Gemini is initialized
- */
 export function isGeminiAvailable() {
   return chatModel !== null
 }
 
 /**
- * Send a message to Gemini and get a response
+ * Send a message using startChat() for proper multi-turn conversation
  * @param {string} message - User message
  * @param {Object} weatherContext - Current weather data for context
- * @param {Array} chatHistory - Previous chat messages for context
+ * @param {Array} chatHistory - Previous chat messages [{role, content}]
  * @returns {Promise<Object>} AI response
  */
 export async function sendMessage(message, weatherContext = null, chatHistory = []) {
@@ -52,13 +43,23 @@ export async function sendMessage(message, weatherContext = null, chatHistory = 
   }
 
   try {
-    // Build context-aware prompt
-    const contextPrompt = buildContextPrompt(message, weatherContext, chatHistory)
-    
-    // Generate response
-    const result = await chatModel.generateContent(contextPrompt)
-    const response = await result.response
-    const text = response.text()
+    // Build system instruction with weather context
+    const systemInstruction = buildSystemInstruction(weatherContext)
+
+    // Convert chat history to Gemini format
+    const history = chatHistory.map(msg => ({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: msg.content }]
+    }))
+
+    // Start a chat session with history
+    const chat = chatModel.startChat({
+      systemInstruction,
+      history
+    })
+
+    const result = await chat.sendMessage(message)
+    const text = result.response.text()
 
     return {
       success: true,
@@ -69,90 +70,47 @@ export async function sendMessage(message, weatherContext = null, chatHistory = 
     }
   } catch (error) {
     console.error('Gemini API Error:', error)
-    
-    // Handle specific error types
+
     if (error.message?.includes('API_KEY')) {
-      return {
-        success: false,
-        error: 'Invalid API key. Please check your Gemini API key configuration.'
-      }
+      return { success: false, error: 'Invalid API key. Please check your Gemini API key configuration.' }
     }
-    
     if (error.message?.includes('quota') || error.message?.includes('rate')) {
-      return {
-        success: false,
-        error: 'API rate limit reached. Please try again later.'
-      }
+      return { success: false, error: 'API rate limit reached. Please try again later.' }
     }
 
-    return {
-      success: false,
-      error: error.message || 'Failed to get AI response. Please try again.'
-    }
+    return { success: false, error: error.message || 'Failed to get AI response. Please try again.' }
   }
 }
 
-/**
- * Build context-aware prompt for the AI
- * @param {string} message - User message
- * @param {Object} weatherContext - Current weather data
- * @param {Array} chatHistory - Previous messages
- * @returns {string} Context-aware prompt
- */
-function buildContextPrompt(message, weatherContext, chatHistory) {
-  let prompt = CHAT_CONFIG.systemPrompt + '\n\n'
+function buildSystemInstruction(weatherContext) {
+  let instruction = CHAT_CONFIG.systemPrompt
 
-  // Add weather context if available
   if (weatherContext) {
-    prompt += `Current Weather Information:\n`
-    prompt += `Location: ${weatherContext.locationName || 'Unknown'}\n`
-    
+    instruction += `\n\nCurrent Weather Information:\nLocation: ${weatherContext.locationName || 'Unknown'}`
+
     if (weatherContext.current) {
-      prompt += `Temperature: ${weatherContext.current.temperature}°C (Feels like: ${weatherContext.current.apparentTemperature}°C)\n`
-      prompt += `Condition: ${weatherContext.current.condition || 'Unknown'}\n`
-      prompt += `Humidity: ${weatherContext.current.humidity}%\n`
-      prompt += `Wind: ${weatherContext.current.windSpeed} km/h\n`
+      const c = weatherContext.current
+      instruction += `\nTemperature: ${c.temperature}°C (Feels like: ${c.apparentTemperature}°C)`
+      instruction += `\nCondition: ${c.condition || 'Unknown'}`
+      instruction += `\nHumidity: ${c.humidity}%`
+      instruction += `\nWind: ${c.windSpeed} km/h`
     }
 
-    if (weatherContext.daily && weatherContext.daily.length > 0) {
-      prompt += `\nForecast Summary:\n`
-      weatherContext.daily.slice(0, 3).forEach((day, index) => {
-        const dayLabel = index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : day.date
-        prompt += `${dayLabel}: ${day.temperatureMin}°C - ${day.temperatureMax}°C\n`
+    if (weatherContext.daily?.length > 0) {
+      instruction += `\n\nForecast Summary:`
+      weatherContext.daily.slice(0, 3).forEach((day, i) => {
+        const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day.date
+        instruction += `\n${label}: ${day.temperatureMin}°C - ${day.temperatureMax}°C`
       })
     }
-    
-    prompt += '\n'
   }
 
-  // Add recent chat history for context (last 5 messages)
-  if (chatHistory.length > 0) {
-    prompt += `Recent Conversation:\n`
-    chatHistory.slice(-5).forEach(msg => {
-      const role = msg.role === 'user' ? 'User' : 'Assistant'
-      prompt += `${role}: ${msg.content}\n`
-    })
-    prompt += '\n'
-  }
-
-  // Add the current user message
-  prompt += `User's Question: ${message}\n\n`
-  prompt += `Please provide a helpful, friendly, and concise response about the weather or related topics. If the question is not about weather, politely redirect the conversation to weather-related topics.`
-
-  return prompt
+  return instruction
 }
 
-/**
- * Get weather-related suggestions based on current conditions
- * @param {Object} weatherData - Current weather data
- * @returns {Promise<Object>} Suggestions from AI
- */
 export async function getWeatherSuggestions(weatherData) {
   if (!chatModel || !weatherData) {
-    return {
-      success: false,
-      error: 'Unable to generate suggestions'
-    }
+    return { success: false, error: 'Unable to generate suggestions' }
   }
 
   const prompt = `Based on the following weather conditions, provide 3 brief, practical suggestions for activities or preparations:
@@ -162,27 +120,21 @@ Condition: ${weatherData.current?.weatherCode}
 Humidity: ${weatherData.current?.humidity}%
 Wind Speed: ${weatherData.current?.windSpeed} km/h
 
-Provide suggestions in a JSON array format like: ["suggestion 1", "suggestion 2", "suggestion 3"]
-Only respond with the JSON array, no other text.`
+Respond with ONLY a JSON array: ["suggestion 1", "suggestion 2", "suggestion 3"]`
 
   try {
-    const result = await chatModel.generateContent(prompt)
-    const response = await result.response
-    const text = response.text()
-    
-    // Parse JSON response
-    const suggestions = JSON.parse(text.trim())
-    
-    return {
-      success: true,
-      data: suggestions
-    }
+    const chat = chatModel.startChat()
+    const result = await chat.sendMessage(prompt)
+    const text = result.response.text().trim()
+
+    // Extract JSON array even if wrapped in markdown
+    const match = text.match(/\[[\s\S]*\]/)
+    const suggestions = JSON.parse(match ? match[0] : text)
+
+    return { success: true, data: suggestions }
   } catch (error) {
     console.error('Failed to get suggestions:', error)
-    return {
-      success: false,
-      error: 'Failed to generate suggestions'
-    }
+    return { success: false, error: 'Failed to generate suggestions' }
   }
 }
 

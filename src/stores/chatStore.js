@@ -49,6 +49,12 @@ export const useChatStore = defineStore('chat', () => {
   async function send(content, weatherContext = null) {
     if (!content || content.trim().length === 0) return false
 
+    // Capture history BEFORE adding the new user message
+    const history = messages.value.slice(-10).map(msg => ({
+      role: msg.role,
+      content: msg.content
+    }))
+
     // Add user message
     const userMessage = {
       id: generateMessageId(),
@@ -63,12 +69,6 @@ export const useChatStore = defineStore('chat', () => {
     error.value = null
 
     try {
-      // Get chat history for context
-      const history = messages.value.slice(-10).map(msg => ({
-        role: msg.role,
-        content: msg.content
-      }))
-
       // Send to AI
       const result = await sendMessage(content, weatherContext, history)
 

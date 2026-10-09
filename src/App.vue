@@ -160,6 +160,7 @@ import AiChatWidget from '@/components/chat/AiChatWidget.vue'
 import { useWeather } from '@/composables/useWeather'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { useTheme } from '@/composables/useLocalStorage'
+import { reverseGeocode } from '@/services/geocodingApi'
 
 // Composables
 const {
@@ -212,12 +213,14 @@ async function handleRefresh() {
 async function handleGetLocation() {
   const coords = await getCurrentPosition()
   if (coords) {
-    await loadWeatherForLocation({
+    const geocoded = await reverseGeocode(coords.latitude, coords.longitude)
+    const location = geocoded.success ? geocoded.data : {
       name: 'Current Location',
       latitude: coords.latitude,
       longitude: coords.longitude,
       timezone: 'auto'
-    })
+    }
+    await loadWeatherForLocation(location)
   }
 }
 

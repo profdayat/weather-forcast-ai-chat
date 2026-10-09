@@ -49,33 +49,51 @@ export async function searchLocations(query, count = 10, language = 'en') {
 }
 
 /**
- * Get location details by coordinates (reverse geocoding)
+ * Get location details by coordinates (reverse geocoding via Nominatim)
  * @param {number} latitude - Location latitude
  * @param {number} longitude - Location longitude
  * @returns {Promise<Object>} Location details
  */
 export async function reverseGeocode(latitude, longitude) {
   try {
-    // Open-Meteo doesn't have reverse geocoding, so we'll use a workaround
-    // by searching for the nearest location
-    const response = await geocodingApi.get('/search', {
+    const response = await axios.get('https://nominatim.openstreetmap.org/reverse', {
       params: {
-        name: `${latitude.toFixed(2)},${longitude.toFixed(2)}`,
-        count: 1,
-        format: 'json'
-      }
+        lat: latitude,
+        lon: longitude,
+        format: 'json',
+        zoom: 10
+      },
+      headers: { 'Accept-Language': 'en' },
+      timeout: 10000
     })
 
-    const results = response.data.results || []
-    
-    if (results.length > 0) {
-      return {
-        success: true,
-        data: processLocation(results[0])
+    const data = response.data
+    const address = data.address || {}
+    const name = address.city || address.town || address.village || address.county || data.name || 'Current Location'
+    const country = address.country || ''
+    const countryCode = (address.country_code || '').toUpperCase()
+    const admin1 = address.state || address.region || ''
+
+    return {
+      success: true,
+      data: {
+        id: 'current-location',
+        name,
+        country,
+        countryCode,
+        admin1,
+        admin2: '',
+        admin3: '',
+        latitude,
+        longitude,
+        timezone: 'auto',
+        population: null,
+        elevation: null,
+        featureCode: ''
       }
     }
-
-    // Return a generic location if reverse geocoding fails
+  } catch (error) {
+    console.error('Reverse Geocoding Error:', error)
     return {
       success: true,
       data: {
@@ -84,18 +102,15 @@ export async function reverseGeocode(latitude, longitude) {
         country: '',
         countryCode: '',
         admin1: '',
+        admin2: '',
+        admin3: '',
         latitude,
         longitude,
         timezone: 'auto',
         population: null,
-        elevation: null
+        elevation: null,
+        featureCode: ''
       }
-    }
-  } catch (error) {
-    console.error('Reverse Geocoding Error:', error)
-    return {
-      success: false,
-      error: error.message || 'Failed to get location details'
     }
   }
 }
